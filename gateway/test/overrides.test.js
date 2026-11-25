@@ -244,3 +244,9 @@ test('a repeated listing request joins the one already running for the same call
   await call('/api/catalog?catalogs=d')
   assert.equal(listings(), 1, 'then served from the cache')
 })
+
+test('allowed origins may read resource timings; other origins may not', async () => {
+  const get = origin => fetch(base + '/api/catalog?catalogs=c', { headers: { 'x-forwarded-access-token': 'tok', origin } })
+  assert.equal((await get('https://portal.example')).headers.get('timing-allow-origin'), 'https://portal.example')
+  assert.equal((await get('https://evil.example')).headers.get('timing-allow-origin'), null)
+})

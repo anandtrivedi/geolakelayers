@@ -62,6 +62,13 @@ app.use(cors({
   // for at most this long (Chrome caps it at 2 h), so a map panning back over the same tiles skips it
   maxAge: 7200
 }))
+// Lets an allowed page's PerformanceResourceTiming split a slow request into waiting in the browser and waiting
+// on the gateway (without it, cross-origin timings read 0)
+app.use((req, res, next) => {
+  const origin = req.headers.origin
+  if (origin && allowedOrigins.includes(origin)) res.setHeader('Timing-Allow-Origin', origin)
+  next()
+})
 
 // Warehouses apps may use. The widget picks one per request (X-Databricks-Warehouse); anything not on
 // this list is refused, so a page can't move queries onto a bigger warehouse. Default: the bound one.
