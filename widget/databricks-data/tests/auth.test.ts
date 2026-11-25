@@ -26,7 +26,7 @@ beforeEach(() => {
   FakeChannel.all = []
   ;(global as any).BroadcastChannel = FakeChannel
 })
-afterEach(() => { jest.useRealTimers() })
+afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks() })
 
 const ok = (body: any, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => body })
 
@@ -114,47 +114,71 @@ describe('auth', () => {
     expect(a.getToken(GW)).toBeUndefined()
   })
 
-  test('a lookup that never answers times out, is not cached, and the retry goes out again', async () => {
+  const hang = (_url: string, init: any) => new Promise((_resolve, reject) => {
+    init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+  })
+  const tick = async () => { for (let i = 0; i < 5; i++) await Promise.resolve() }
+
+  test('a lookup that hangs is retried once after the first timeout, and the retry\'s answer is used', async () => {
     const a = fresh()
     a.listenForToken(GW, () => {})
     sendToken('tok')
     const fetchMock = (global as any).fetch as jest.Mock
-    // a request that hangs until it is aborted, like the first catalog call after a cold sign-in
-    fetchMock.mockImplementationOnce((_url: string, init: any) => new Promise((_resolve, reject) => {
-      init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
-    }))
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    // the first request hangs, like the first catalog call after a cold sign-in; the retry answers
+    fetchMock.mockImplementationOnce(hang).mockReturnValueOnce(ok({ tables: [{ table: 'atrivedi.s.t' }] }))
     const first = a.fetchCatalog(GW, ['atrivedi'])
-    const caught = expect(first).rejects.toThrow('did not answer')
-    // a re-expand before the timeout shares the pending request
+    // a re-expand meanwhile shares the pending lookup
     const again = a.fetchCatalog(GW, ['atrivedi'])
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    jest.advanceTimersByTime(a.LOOKUP_TIMEOUT_MS - 1)
-    await Promise.resolve()
-    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false)
+    jest.advanceTimersByTime(a.LOOKUP_TIMEOUTS_MS[0] - 1)
+    await tick()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     jest.advanceTimersByTime(1)
-    await caught
-    await expect(again).rejects.toThrow('did not answer')
-    fetchMock.mockReturnValueOnce(ok({ tables: [{ table: 'atrivedi.s.t' }] }))
-    expect(await a.fetchCatalog(GW, ['atrivedi'])).toEqual([{ table: 'atrivedi.s.t' }])
+    await tick()
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(await first).toEqual([{ table: 'atrivedi.s.t' }])
+    expect(await again).toEqual([{ table: 'atrivedi.s.t' }])
   })
 
-  test('a response body that stalls past the timeout also fails', async () => {
+  test('when the retry hangs too the lookup fails, is not cached, and the next one goes out fresh', async () => {
     const a = fresh()
     a.listenForToken(GW, () => {})
     sendToken('tok')
     const fetchMock = (global as any).fetch as jest.Mock
-    fetchMock.mockImplementationOnce((_url: string, init: any) => Promise.resolve({
-      ok: true,
-      status: 200,
-      json: () => new Promise((_resolve, reject) => {
-        init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
-      })
-    }))
-    const p = expect(a.fetchCatalogNames(GW)).rejects.toThrow('did not answer')
-    await Promise.resolve()
-    jest.advanceTimersByTime(a.LOOKUP_TIMEOUT_MS)
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    fetchMock.mockImplementationOnce(hang).mockImplementationOnce(hang)
+    const p = expect(a.fetchCatalog(GW, ['atrivedi'])).rejects.toThrow('did not answer')
+    jest.advanceTimersByTime(a.LOOKUP_TIMEOUTS_MS[0])
+    await tick()
+    jest.advanceTimersByTime(a.LOOKUP_TIMEOUTS_MS[1])
     await p
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    fetchMock.mockReturnValueOnce(ok({ tables: [] }))
+    expect(await a.fetchCatalog(GW, ['atrivedi'])).toEqual([])
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  test('only timeouts are retried: a network failure or an HTTP error is final, a stalled body is retried', async () => {
+    const a = fresh()
+    a.listenForToken(GW, () => {})
+    sendToken('tok')
+    const fetchMock = (global as any).fetch as jest.Mock
+    fetchMock.mockReturnValueOnce(Promise.reject(new TypeError('Failed to fetch')))
+    await expect(a.fetchCatalogNames(GW)).rejects.toThrow('did not answer')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    fetchMock.mockReturnValueOnce(ok({ error: 'nope' }, 500))
+    await expect(a.fetchCatalogNames(GW)).rejects.toThrow('nope')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    // a body that stalls past the timeout counts as a timeout: retried, then answered
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    fetchMock.mockImplementationOnce((_url: string, init: any) => Promise.resolve({ ok: true, status: 200, json: () => hang('', init) }))
+      .mockReturnValueOnce(ok({ catalogs: ['b'] }))
+    const names = a.fetchCatalogNames(GW)
+    await tick()
+    jest.advanceTimersByTime(a.LOOKUP_TIMEOUTS_MS[0])
+    await tick()
+    expect(await names).toEqual(['b'])
   })
 
   test('signOut clears this gateway\'s cached lookups only', async () => {

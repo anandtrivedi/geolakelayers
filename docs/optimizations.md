@@ -6,6 +6,19 @@ measured; if an entry has none, say so.
 
 ## Done
 
+### 2026-11-25: the widget retries a lookup that hangs; overlapping catalog listings are shared
+
+On the Cell Tower COP experience the first `/api/catalog` request after a cold sign-in hung: it never reached
+the gateway (`/api/load` showed nothing in flight), while the same call sent by hand from that page answered in
+90-270 ms. Each hung request went out right after a burst of ExB's unauthenticated `returnDistinctValues`
+queries to the gateway failing CORS; that is a correlation, not a proven cause. The widget's lookups
+(warehouses, catalogs, info, the table listing) had no timeout, and the pending promise was memoized, so the
+tree spun until a reload. Now each lookup gets 25 s, then one automatic retry with 60 s; only a timeout is
+retried, and a failed lookup isn't cached. A cold listing measured about 12 s, so the first timeout leaves room
+for it, and `listTables` now shares a listing already running for the same caller, warehouse and catalogs, so
+the retry joins it instead of starting a second scan of information_schema. A listing started before an
+override change or a schema scan isn't cached.
+
 ### 2026-11-20: layer-info samples skip ORDER BY; timed-out statements are cancelled; identical work is shared
 
 Measured first (`system.query.history`, statements tagged `geolakelayers:*`, last 30 days on a test workspace): ordinary

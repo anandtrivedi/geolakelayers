@@ -79,6 +79,8 @@ connectionManager.getSession = async () => ({
       if (/system\.information_schema\.columns/.test(sql)) return [{ cat: 'c', sch: 's', tbl: 'geo', geom: 'shape', dt: 'geometry(4326)', pk: null }]
       return []
     })()
+    // The listing for catalog d is slow, so two requests for it overlap
+    if (/system\.information_schema\.columns/.test(sql) && /IN \('d'\)/.test(sql)) await new Promise(r => setTimeout(r, 100))
     return { fetchAll: async () => rows, close: async () => {} }
   },
   close: async () => {}
@@ -231,4 +233,14 @@ test('route errors from Databricks are explained: a missing grant is a 403 that 
     assert.equal(r.status, 403)
     assert.deepEqual(r.body, { error: "You don't have SELECT on table c.s.secret. Ask its owner or a Databricks admin to grant it.", code: 'permission' })
   } finally { connectionManager.getSession = original }
+})
+
+test('a repeated listing request joins the one already running for the same caller and catalogs', async () => {
+  const listings = () => log.filter(l => /system\.information_schema\.columns/.test(l.sql) && /IN \('d'\)/.test(l.sql)).length
+  const [a, b] = await Promise.all([call('/api/catalog?catalogs=d'), call('/api/catalog?catalogs=d')])
+  assert.equal(a.status, 200)
+  assert.deepEqual(a.body.tables, b.body.tables)
+  assert.equal(listings(), 1, 'one listing statement for two overlapping requests')
+  await call('/api/catalog?catalogs=d')
+  assert.equal(listings(), 1, 'then served from the cache')
 })

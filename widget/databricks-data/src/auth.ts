@@ -98,31 +98,48 @@ function memo<T> (key: string, fn: () => Promise<T>): Promise<T> {
 }
 const memoKey = (gateway: string, path: string) => `${gateway}|${warehouses[gateway] || ''}|${tokens[gateway]?.user || ''}|${path}`
 
-// A lookup that hasn't answered by then is abandoned, so a hung request (seen after a cold sign-in) fails
-// and leaves the cache instead of holding a spinner until reload. A cold catalog listing takes seconds to tens
-// of seconds, so this is generous.
-export const LOOKUP_TIMEOUT_MS = 90 * 1000
+// Each lookup gets LOOKUP_TIMEOUTS_MS[0] to answer, then is retried once with the longer second timeout. A
+// request can hang without ever reaching the gateway (seen after a cold sign-in, while ExB's unauthenticated
+// requests to the same gateway were failing); a fresh request then answers in well under a second. A cold
+// catalog listing takes about 12 s, and the gateway shares one in-flight listing, so the retry joins it.
+export const LOOKUP_TIMEOUTS_MS = [25 * 1000, 60 * 1000]
 const NO_ANSWER = 'The gateway did not answer. If this keeps happening, sign in again.'
+class NoAnswer extends Error {
+  timedOut: boolean
+  constructor (timedOut: boolean) { super(NO_ANSWER); this.timedOut = timedOut }
+}
 
-async function getJson (gateway: string, path: string): Promise<any> {
-  if (!tokens[gateway]) throw new Error('Not signed in')
+async function getJsonOnce (gateway: string, path: string, timeoutMs: number): Promise<any> {
   const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), LOOKUP_TIMEOUT_MS)
+  const timer = setTimeout(() => abort.abort(), timeoutMs)
   try {
     let r: Response
     try {
       r = await fetch(`${gateway}${path}`, { headers: gatewayHeaders(gateway), signal: abort.signal })
     } catch {
       // A rejected/expired token comes back as a cross-origin login redirect, which fetch reports this way
-      throw new Error(NO_ANSWER)
+      throw new NoAnswer(abort.signal.aborted)
     }
     if (r.status === 401) { signOut(gateway, true); throw new Error('Your Databricks sign-in expired. Sign in again.') }
     const d = await r.json().catch(() => ({}))
-    if (abort.signal.aborted) throw new Error(NO_ANSWER)
+    if (abort.signal.aborted) throw new NoAnswer(true)
     if (!r.ok) throw new Error(d.error?.message || d.error || `HTTP ${r.status}`)
     return d
   } finally {
     clearTimeout(timer)
+  }
+}
+
+async function getJson (gateway: string, path: string): Promise<any> {
+  if (!tokens[gateway]) throw new Error('Not signed in')
+  for (let i = 0; ; i++) {
+    try {
+      return await getJsonOnce(gateway, path, LOOKUP_TIMEOUTS_MS[i])
+    } catch (err) {
+      // Only a timeout is retried; errors the gateway or the browser reported are final
+      if (!(err instanceof NoAnswer && err.timedOut) || i + 1 >= LOOKUP_TIMEOUTS_MS.length || !tokens[gateway]) throw err
+      console.warn(`Databricks Data: ${path} did not answer in ${LOOKUP_TIMEOUTS_MS[i] / 1000} s; retrying`)
+    }
   }
 }
 

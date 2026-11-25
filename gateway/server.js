@@ -341,6 +341,19 @@ async function listTables (req) {
   const hit = catalogCache.get(key)
   if (hit && Date.now() - hit.at < CATALOG_TTL_MS) return hit.tables
   for (const [k, v] of catalogCache) if (Date.now() - v.at >= CATALOG_TTL_MS) catalogCache.delete(k)
+  // A retried or repeated request (the widget retries a lookup that hasn't answered) joins the listing
+  // already running for the same caller, warehouse and catalogs instead of starting another
+  const running = listingsInFlight.get(key)
+  if (running) return running
+  const listing = buildListing(req, key, scoped).finally(() => listingsInFlight.delete(key))
+  listingsInFlight.set(key, listing)
+  return listing
+}
+
+const listingsInFlight = new Map()
+let listingGeneration = 0 // bumped by forgetListings, so a listing started before an override change isn't cached
+async function buildListing (req, key, scoped) {
+  const generation = listingGeneration
   // The key column counts as the id only when it is a single integer column, the rule spec.js applies too
   const sql = listingSql({ scoped, excludeCatalogs })
   const inScope = t => {
@@ -378,11 +391,11 @@ async function listTables (req) {
     }
   }))
   const tables = Array.from(byTable.values()).sort((a, b) => a.table.localeCompare(b.table))
-  catalogCache.set(key, { tables, at: Date.now() })
+  if (generation === listingGeneration) catalogCache.set(key, { tables, at: Date.now() })
   return tables
 }
 
-const forgetListings = () => catalogCache.clear()
+const forgetListings = () => { listingGeneration++; catalogCache.clear(); listingsInFlight.clear() }
 
 // "Scan schema": sample the STRING/BINARY columns of a schema's tables that have no native geometry, to
 // find WKT/WKB/GeoJSON stored as text. Runs as the caller; capped per request.
