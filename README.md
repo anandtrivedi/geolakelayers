@@ -2,6 +2,11 @@
 
 *Built on Databricks Apps by Anand Trivedi. Provided under the [Databricks License](LICENSE), which limits use to use with Databricks services.*
 
+**Project home: <https://github.com/anandtrivedi/geolakelayers>.** The latest version, issues and releases are
+there. A copy is published with the Databricks blog post in
+[databricks-solutions/databricks-blogposts](https://github.com/databricks-solutions/databricks-blogposts/tree/main/2026-12-geolakelayers);
+that copy is updated from the project home.
+
 > **Databricks support doesn't cover this project.** It is provided as-is and is not an official Databricks
 > product. Test it in your own environment before relying on it. For bugs and questions, open a GitHub issue; the
 > maintainers answer on a best-effort basis. Report security issues as described in [SECURITY.md](SECURITY.md).

@@ -1,0 +1,43 @@
+{
+  "folder": "2026-12-geolakelayers",
+  "source_repo": "anandtrivedi/geolakelayers",
+  "fork": "anandtrivedi/databricks-blogposts",
+  "blogposts_clone": "../databricks-blogposts",
+  "codeowners": [
+    "@anandtrivedi"
+  ],
+  "pr_title": "GeoLakeLayers: Unity Catalog tables as live ArcGIS and OGC API – Features map layers",
+  "blog_url": "",
+  "pr_summary": "GeoLakeLayers is a Databricks App that serves Unity Catalog tables as ArcGIS FeatureServer layers and OGC API – Features collections, plus an ArcGIS Experience Builder widget that adds those tables to a map. Queries run as the signed-in user, so Unity Catalog grants decide what each person sees. QGIS, GDAL, OpenLayers, Leaflet and MapLibre read the OGC services with no extra install.",
+  "include": [
+    ".gitignore",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "SECURITY.md",
+    "docs/",
+    "gateway/",
+    "licenses/",
+    "screenshots/",
+    "scripts/test-all.sh",
+    "test/",
+    "widget/"
+  ],
+  "exclude": [
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    "*.local.yml",
+    "test-logs/",
+    "testimages/"
+  ],
+  "block": [
+    "\\batrivedi\\b"
+  ],
+  "allow": [],
+  "skip_scan": [
+    "*/vendor/*",
+    "test/readme-shots.mjs",
+    "test/ogc-clients/shots.mjs",
+    "test/ogc-clients/qgis-render.py"
+  ]
+}

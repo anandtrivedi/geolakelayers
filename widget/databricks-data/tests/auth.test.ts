@@ -126,10 +126,10 @@ describe('auth', () => {
     const fetchMock = (global as any).fetch as jest.Mock
     jest.spyOn(console, 'warn').mockImplementation(() => {})
     // the first request hangs, like the first catalog call after a cold sign-in; the retry answers
-    fetchMock.mockImplementationOnce(hang).mockReturnValueOnce(ok({ tables: [{ table: 'atrivedi.s.t' }] }))
-    const first = a.fetchCatalog(GW, ['atrivedi'])
+    fetchMock.mockImplementationOnce(hang).mockReturnValueOnce(ok({ tables: [{ table: 'demo.s.t' }] }))
+    const first = a.fetchCatalog(GW, ['demo'])
     // a re-expand meanwhile shares the pending lookup
-    const again = a.fetchCatalog(GW, ['atrivedi'])
+    const again = a.fetchCatalog(GW, ['demo'])
     expect(fetchMock).toHaveBeenCalledTimes(1)
     jest.advanceTimersByTime(a.LOOKUP_TIMEOUTS_MS[0] - 1)
     await tick()
@@ -137,8 +137,8 @@ describe('auth', () => {
     jest.advanceTimersByTime(1)
     await tick()
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(await first).toEqual([{ table: 'atrivedi.s.t' }])
-    expect(await again).toEqual([{ table: 'atrivedi.s.t' }])
+    expect(await first).toEqual([{ table: 'demo.s.t' }])
+    expect(await again).toEqual([{ table: 'demo.s.t' }])
   })
 
   test('when the retry hangs too the lookup fails, is not cached, and the next one goes out fresh', async () => {
@@ -148,14 +148,14 @@ describe('auth', () => {
     const fetchMock = (global as any).fetch as jest.Mock
     jest.spyOn(console, 'warn').mockImplementation(() => {})
     fetchMock.mockImplementationOnce(hang).mockImplementationOnce(hang)
-    const p = expect(a.fetchCatalog(GW, ['atrivedi'])).rejects.toThrow('did not answer')
+    const p = expect(a.fetchCatalog(GW, ['demo'])).rejects.toThrow('did not answer')
     jest.advanceTimersByTime(a.LOOKUP_TIMEOUTS_MS[0])
     await tick()
     jest.advanceTimersByTime(a.LOOKUP_TIMEOUTS_MS[1])
     await p
     expect(fetchMock).toHaveBeenCalledTimes(2)
     fetchMock.mockReturnValueOnce(ok({ tables: [] }))
-    expect(await a.fetchCatalog(GW, ['atrivedi'])).toEqual([])
+    expect(await a.fetchCatalog(GW, ['demo'])).toEqual([])
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
