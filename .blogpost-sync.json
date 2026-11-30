@@ -1,5 +1,6 @@
 {
-  "folder": "2026-12-geolakelayers",
+  "folder": "2026-11-geolakelayers",
+  "branch": "sync/2026-12-geolakelayers",
   "source_repo": "anandtrivedi/geolakelayers",
   "fork": "anandtrivedi/databricks-blogposts",
   "blogposts_clone": "../databricks-blogposts",
