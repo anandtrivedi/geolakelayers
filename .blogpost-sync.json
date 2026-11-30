@@ -4,7 +4,8 @@
   "fork": "anandtrivedi/databricks-blogposts",
   "blogposts_clone": "../databricks-blogposts",
   "codeowners": [
-    "@anandtrivedi"
+    "@anandtrivedi",
+    "@mjohns-databricks"
   ],
   "pr_title": "GeoLakeLayers: Unity Catalog tables as live ArcGIS and OGC API – Features map layers",
   "blog_url": "",
@@ -31,7 +32,8 @@
     "testimages/"
   ],
   "block": [
-    "\\batrivedi\\b"
+    "\\batrivedi\\b",
+    "\\b(arclake|trident|triton|vigil|verity|geovision|gravity-|warden)\\b"
   ],
   "allow": [],
   "skip_scan": [
@@ -39,5 +41,10 @@
     "test/readme-shots.mjs",
     "test/ogc-clients/shots.mjs",
     "test/ogc-clients/qgis-render.py"
-  ]
+  ],
+  "replace_sections": {
+    "SECURITY.md": {
+      "## Reporting a vulnerability": "Please email bugbounty@databricks.com to report any security vulnerabilities. We will acknowledge receipt of your\nvulnerability and strive to send you regular updates about our progress. If you're curious about the status of\nyour disclosure please feel free to email us again. If you want to encrypt your disclosure email, you can use\n[this PGP key](https://keybase.io/arikfr/key.asc)."
+    }
+  }
 }
